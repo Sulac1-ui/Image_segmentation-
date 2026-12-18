@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PropTech Auto-HDR Photo Studio</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#131b31; --border:#243154; --text:#e5ecff; --muted:#94a3b8; --accent:#38bdf8; }
+    * { box-sizing:border-box; font-family:Inter, -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); min-height:100vh; }
+    header { padding:16px 24px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+    header h1 { margin:0; font-size:1.15rem; }
+    .badge { font-size:0.75rem; padding:4px 10px; border-radius:999px; background:#0ea5e922; color:var(--accent); border:1px solid #38bdf844; }
+    main { max-width:1360px; margin:20px auto; padding:0 20px; display:grid; grid-template-columns:290px 1fr; gap:18px; }
+    @media (max-width:960px) { main { grid-template-columns:1fr; } }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    label.toggle { display:flex; justify-content:space-between; align-items:center; margin:10px 0; font-size:0.88rem; cursor:pointer; }
+    select, input[type="file"], button { width:100%; border-radius:8px; padding:9px 11px; font-size:0.88rem; }
+    select, input[type="file"] { background:#0b1020; color:var(--text); border:1px solid var(--border); margin-top:6px; }
+    button { margin-top:14px; background:var(--accent); color:#04111d; font-weight:700; border:none; cursor:pointer; }
+    button:disabled { opacity:0.5; cursor:wait; }
+    .two-col { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @media (max-width:780px) { .two-col { grid-template-columns:1fr; } }
+    .img-box { background:#060a14; border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+    .img-head { padding:8px 12px; border-bottom:1px solid var(--border); font-size:0.76rem; font-weight:700; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center; }
+    .img-head.enhanced { color:var(--accent); }
+    .viewport { position:relative; width:100%; aspect-ratio:4/3; overflow:hidden; display:flex; align-items:center; justify-content:center; cursor:zoom-in; }
+    .viewport img { width:100%; height:100%; object-fit:contain; transition:transform 0.12s ease-out; transform-origin:50% 50%; user-select:none; pointer-events:none; }
+    .metrics { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-top:14px; }
+    .metric { background:#0b1020; border:1px solid var(--border); border-radius:8px; padding:10px 12px; }
+    .metric span { display:block; font-size:0.72rem; color:var(--muted); text-transform:uppercase; }
+    .metric strong { font-size:1.02rem; color:var(--accent); }
+    .hint { color:var(--muted); font-size:0.84rem; }
+    .dl-btn { color:var(--accent); text-decoration:none; font-size:0.76rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PropTech Auto-HDR Photo Studio</h1>
+    <span class="badge">Fine-Tuned SegFormer ONNX · Optional SlimSAM · Studio Auto-HDR</span>
+  </header>
+  <main>
+    <section class="card">
+      <div class="hint">Upload 1 photo or 2–5 exposure brackets</div>
+      <input id="fileInput" type="file" accept="image/*" multiple />
+      <label class="toggle"><span>Fast Mode (384px)</span><input id="fastMode" type="checkbox" checked /></label>
+      <label class="toggle"><span>Point-to-Mask SlimSAM (Slower)</span><input id="pointSam" type="checkbox" /></label>
+      <label class="toggle"><span>Mask-Guided Straightening</span><input id="straighten" type="checkbox" checked /></label>
+      <label class="toggle"><span>Studio HDR Enhancement</span><input id="hdr" type="checkbox" checked /></label>
+      <label class="toggle"><span>Authentic Sky Refinishing</span><input id="sky" type="checkbox" checked /></label>
+      <label class="toggle"><span>Show Mask in Enhanced Box</span><input id="showMask" type="checkbox" /></label>
+      <label class="toggle"><span>Hover Zoom (4× Independent)</span><input id="hoverZoom" type="checkbox" checked /></label>
+      <div style="margin-top:10px">
+        <span class="hint">HDR Engine</span>
+        <select id="hdrMode">
+          <option value="exposure_fusion">Mask-Guided Exposure Fusion</option>
+          <option value="neural_zerodce">Zero-DCE++ Neural (ONNX)</option>
+        </select>
+      </div>
+      <button id="runBtn">Enhance Photo</button>
+      <div id="status" class="hint" style="margin-top:10px"></div>
+    </section>
+
+    <section class="card">
+      <div class="two-col">
+        <div class="img-box">
+          <div class="img-head"><span>ORIGINAL (UPLOADED)</span></div>
+          <div class="viewport" id="origView">
+            <span id="origHint" class="hint">Uploaded photo appears here</span>
+            <img id="beforeImg" alt="Original" hidden />
+          </div>
+        </div>
+        <div class="img-box">
+          <div class="img-head enhanced">
+            <span id="rightTitle">ENHANCED (AUTO-HDR)</span>
+            <a id="downloadBtn" class="dl-btn" download="enhanced_autohdr.jpg" hidden>Download ↓</a>
+          </div>
+          <div class="viewport" id="enhView">
+            <span id="enhHint" class="hint">Enhanced photo appears here</span>
+            <img id="afterImg" alt="Enhanced" hidden />
+          </div>
+        </div>
+      </div>
+      <div class="metrics" id="metricsGrid"></div>
+    </section>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const beforeImg = document.getElementById("beforeImg");
+    const afterImg = document.getElementById("afterImg");
+    const origHint = document.getElementById("origHint");
+    const enhHint = document.getElementById("enhHint");
+    const rightTitle = document.getElementById("rightTitle");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const showMask = document.getElementById("showMask");
+    const hoverZoom = document.getElementById("hoverZoom");
+    const runBtn = document.getElementById("runBtn");
+    const statusEl = document.getElementById("status");
+    const metricsGrid = document.getElementById("metricsGrid");
+    let lastData = null;
+
+    // Independent 4x cursor zoom per box (hovering one zooms only that box)
+    for (const [boxId, imgEl] of [["origView", beforeImg], ["enhView", afterImg]]) {
+      const box = document.getElementById(boxId);
+      box.addEventListener("mousemove", (e) => {
+        if (!hoverZoom.checked || imgEl.hidden) return;
+        const r = box.getBoundingClientRect();
+        imgEl.style.transformOrigin = `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}% ${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`;
+        imgEl.style.transform = "scale(4)";
+      });
+      box.addEventListener("mouseleave", () => {
+        imgEl.style.transform = "scale(1)";
+        imgEl.style.transformOrigin = "50% 50%";
+      });
+    }
+
+    showMask.addEventListener("change", () => {
+      if (!lastData) return;
+      const maskOn = showMask.checked && lastData.mask_overlay_b64;
+      afterImg.src = maskOn ? lastData.mask_overlay_b64 : lastData.enhanced_image_b64;
+      rightTitle.textContent = maskOn ? "SEGFORMER MASK" : "ENHANCED (AUTO-HDR)";
+    });
+
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files[0];
+      if (!f) return;
+      beforeImg.src = URL.createObjectURL(f);
+      beforeImg.hidden = false;
+      origHint.hidden = true;
+    });
+
+    runBtn.addEventListener("click", async () => {
+      const files = Array.from(fileInput.files || []);
+      if (!files.length) { statusEl.textContent = "Please choose 1–5 images first."; return; }
+      runBtn.disabled = true;
+      const isBrackets = files.length >= 2;
+      statusEl.textContent = isBrackets ? `Merging ${files.length} brackets...` : "Enhancing...";
+      const fd = new FormData();
+      if (isBrackets) {
+        files.slice(0, 5).forEach((f) => fd.append("files", f));
+      } else {
+        fd.append("file", files[0]);
+        fd.append("enable_hdr", document.getElementById("hdr").checked);
+        fd.append("hdr_mode", document.getElementById("hdrMode").value);
+      }
+      fd.append("enable_straightening", document.getElementById("straighten").checked);
+      fd.append("enable_sky_refinish", document.getElementById("sky").checked);
+      fd.append("fast_mode", document.getElementById("fastMode").checked);
+      fd.append("enable_point_sam", document.getElementById("pointSam").checked);
+      fd.append("return_mask", "true");
+      try {
+        const res = await fetch(isBrackets ? "/api/v1/autohdr/brackets" : "/api/v1/enhance", { method: "POST", body: fd });
+        if (!res.ok) throw new Error(await res.text());
+        lastData = await res.json();
+        const maskOn = showMask.checked && lastData.mask_overlay_b64;
+        afterImg.src = maskOn ? lastData.mask_overlay_b64 : lastData.enhanced_image_b64;
+        afterImg.hidden = false;
+        enhHint.hidden = true;
+        rightTitle.textContent = maskOn ? "SEGFORMER MASK" : "ENHANCED (AUTO-HDR)";
+        downloadBtn.href = lastData.enhanced_image_b64;
+        downloadBtn.hidden = false;
+        statusEl.textContent = `Done in ${lastData.latencies_ms.total_ms} ms`;
+        const cards = [
+          ["Total Latency", `${lastData.latencies_ms.total_ms} ms`],
+          ["SegFormer ONNX", `${lastData.latencies_ms.segmentation_ms} ms`],
+          ["SlimSAM ONNX", `${lastData.latencies_ms.point_sam_ms ?? 0} ms`],
+          ["Est. Cost / 1K", `$${lastData.est_cost_usd_per_1k}`],
+          ["Tilt Corrected", `${lastData.angle_corrected_deg}°`],
+          ["Sky Coverage", `${lastData.sky_coverage_pct}%`],
+        ];
+        metricsGrid.innerHTML = cards.map(([k, v]) => `<div class="metric"><span>${k}</span><strong>${v}</strong></div>`).join("");
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      } finally {
+        runBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
