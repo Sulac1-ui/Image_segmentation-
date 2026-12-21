@@ -39,6 +39,17 @@ flowchart LR
 
 All benchmark runs and artifacts are logged to local **MLflow** (`sqlite:///mlflow.db`).
 
+## Exploratory Data Analysis & Error Analysis Notebooks
+Pre-executed, GitHub-rendered notebooks (importing directly from `src/proptech_hdr/` with 100% public Hugging Face ADE20K slices):
+* **[01_dataset_eda.ipynb](notebooks/01_dataset_eda.ipynb)** — Aspect-ratio profiling, real-estate semantic class imbalance (motivating `2.5×` weighted Cross-Entropy), luminance & sky-vs-interior highlight-clipping audit, and visual ground-truth grid.
+* **[02_model_error_analysis.ipynb](notebooks/02_model_error_analysis.ipynb)** — 10-epoch MLflow fine-tuning convergence curve, per-class validation IoU & worst-scene error map, RGB-Guided Filter sky-halo ablation, HDR highlight-protection comparison, straightening tilt & wide-angle `MAD > 2.5°` failure-mode tests, and ONNX `512px`/`384px` latency trade-offs.
+
+```bash
+pip install -e ".[dev,export,notebooks]"
+jupyter nbconvert --to notebook --execute --inplace notebooks/01_dataset_eda.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/02_model_error_analysis.ipynb
+```
+
 ## Quick Start
 
 ### Local Development (Python 3.11)
